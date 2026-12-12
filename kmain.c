@@ -141,6 +141,15 @@ static unsigned char io_inb(unsigned short port) {
 	return ret;
 }
 
+static void mem_write_u8(unsigned long addr, unsigned char val) {
+	__asm__ __volatile__ (
+			"movb %b1, (%0)"
+			:
+			: "r" (addr), "q" (val)
+			: "memory"
+	);
+}
+
 static unsigned long read_tsc(void) {
 	unsigned int lo = 0U;
 	unsigned int hi = 0U;
@@ -634,7 +643,6 @@ static void step_governor(zevo_governor_t *gov, const zevo_simd_caps_t *caps) {
 /* ------------------------------------------------------------------------- */
 
 __attribute__((used)) static void kmain_body(void) {
-	volatile unsigned char *status_ptr = (volatile unsigned char*) 0x00000501UL;
 	unsigned int bss_dirty = 0U;
 	unsigned int i;
 
@@ -650,7 +658,7 @@ __attribute__((used)) static void kmain_body(void) {
 	g_gov.state = ZEVO_FSM_INIT;
 	g_gov.rank_level = 2U;
 
-	*status_ptr = (unsigned char) 'K';
+	mem_write_u8(0x00000501UL, (unsigned char) 'K');
 	VGA_TEXT_BASE[16] = (unsigned short) 0x2F4BU; /* 'K' */
 	VGA_TEXT_BASE[17] = (unsigned short) 0x2F36U; /* '6' */
 	VGA_TEXT_BASE[18] =
