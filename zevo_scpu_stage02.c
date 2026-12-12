@@ -162,8 +162,9 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 			"    outb %%al, %%dx\n\t"
 
 			"    movabsq %[s03_entry], %%rax\n\t"
-			"    xorq %%rdx, %%rdx\n\t"
-			"    movb 0x0500, %%dl\n\t"
+			"    xorq %%rdi, %%rdi\n\t"
+			"    movb 0x0500, %%dil\n\t"
+			"    movq %%rdi, %%rdx\n\t"
 			"    jmp  *%%rax\n\t"
 			:
 			: [s03_entry] "i" (stage03_entry)
