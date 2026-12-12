@@ -1,5 +1,3 @@
-```bash
-
 /* Linker script for ZEVO Stages 00..04 (El Torito No-Emulation / ISO 9660 / x86-64) */
 OUTPUT_FORMAT("elf64-x86-64")
 OUTPUT_ARCH(i386:x86-64)
@@ -14,11 +12,11 @@ STAGE04_SIZE = 131072;    /* 0x00100000 .. 0x00120000 (128 KiB = 4 x 32 KiB)    
 
 PHDRS
 {
-	stage00_phdr PT_LOAD FLAGS(7);
-	stage01_phdr PT_LOAD FLAGS(7);
-	stage02_phdr PT_LOAD FLAGS(7);
-	stage03_phdr PT_LOAD FLAGS(7);
-	stage04_phdr PT_LOAD FLAGS(7);
+	stage00_phdr PT_LOAD FLAGS(5);
+	stage01_phdr PT_LOAD FLAGS(5);
+	stage02_phdr PT_LOAD FLAGS(5);
+	stage03_phdr PT_LOAD FLAGS(5);
+	stage04_phdr PT_LOAD FLAGS(5);
 }
 
 SECTIONS
@@ -140,5 +138,3 @@ SECTIONS
 		*(.rela.*)
 	}
 }
-
-```
