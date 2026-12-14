@@ -1,4 +1,4 @@
-/* zevo_scpu_stage03.c — Stage 03 pure 64-bit long-mode stage calling kmain */
+/* zevo_csrtos_stage03.c — Stage 03 pure 64-bit long-mode stage calling kmain */
 
 extern void kmain(void);
 
