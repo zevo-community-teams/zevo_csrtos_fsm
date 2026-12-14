@@ -1,4 +1,4 @@
-/* zevo_scpu_stage02.c — Stage 02 32-bit protected mode to 64-bit long mode transition */
+/* zevo_csrtos_stage02.c — Stage 02 32-bit protected mode to 64-bit long mode transition */
 
 extern void stage03_entry(void);
 
