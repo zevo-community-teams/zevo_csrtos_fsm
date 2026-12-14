@@ -1,4 +1,4 @@
-/* zevo_scpu_stage00.c — Compact 16-bit real-mode Stage 00 MBR & El Torito stub (<510 B) */
+/* zevo_scrtos_stage00.c — Compact 16-bit real-mode Stage 00 MBR & El Torito stub (<510 B) */
 
 extern void stage01_entry(void);
 
