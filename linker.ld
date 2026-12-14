@@ -25,8 +25,8 @@ SECTIONS
 	.boot_stage00 : AT(0x00007C00)
 	{
 		__stage00_start = .;
-		KEEP(*zevo_scpu_stage00.o(.stage00_entry))
-		*zevo_scpu_stage00.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
+		KEEP(*zevo_csrtos_stage00.o(.stage00_entry))
+		*zevo_csrtos_stage00.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
 		__stage00_code_end = .;
 		__stage00_used_bytes = __stage00_code_end - __stage00_start;
 
@@ -43,11 +43,11 @@ SECTIONS
 	.boot_stage01 : AT(0x00008000)
 	{
 		__stage01_start = .;
-		KEEP(*zevo_scpu_stage01.o(.stage01_entry))
-		*zevo_scpu_stage01.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
+		KEEP(*zevo_csrtos_stage01.o(.stage01_entry))
+		*zevo_csrtos_stage01.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
 		. = ALIGN(8);
 		__stage01_bss_start = .;
-		*zevo_scpu_stage01.o(.bss .bss.* COMMON)
+		*zevo_csrtos_stage01.o(.bss .bss.* COMMON)
 		. = ALIGN(8);
 		__stage01_bss_end = .;
 		__stage01_code_end = .;
@@ -64,11 +64,11 @@ SECTIONS
 	.boot_stage02 : AT(0x00010000)
 	{
 		__stage02_start = .;
-		KEEP(*zevo_scpu_stage02.o(.stage02_entry))
-		*zevo_scpu_stage02.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
+		KEEP(*zevo_csrtos_stage02.o(.stage02_entry))
+		*zevo_csrtos_stage02.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
 		. = ALIGN(16);
 		__stage02_bss_start = .;
-		*zevo_scpu_stage02.o(.bss .bss.* COMMON)
+		*zevo_csrtos_stage02.o(.bss .bss.* COMMON)
 		. = ALIGN(16);
 		__stage02_bss_end = .;
 		__stage02_code_end = .;
@@ -85,11 +85,11 @@ SECTIONS
 	.boot_stage03 : AT(0x00020000)
 	{
 		__stage03_start = .;
-		KEEP(*zevo_scpu_stage03.o(.stage03_entry))
-		*zevo_scpu_stage03.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
+		KEEP(*zevo_csrtos_stage03.o(.stage03_entry))
+		*zevo_csrtos_stage03.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
 		. = ALIGN(16);
 		__stage03_bss_start = .;
-		*zevo_scpu_stage03.o(.bss .bss.* COMMON)
+		*zevo_csrtos_stage03.o(.bss .bss.* COMMON)
 		. = ALIGN(16);
 		__stage03_bss_end = .;
 		__stage03_code_end = .;
