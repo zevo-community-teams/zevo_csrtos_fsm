@@ -1,4 +1,4 @@
-/* zevo_scpu_stage01.c - Loads Stages 02/03/04 (2048B El Torito CD,
+/* zevo_csrtos_stage01.c - Loads Stages 02/03/04 (2048B El Torito CD,
  * 512B EDD LBA, or 512B CHS) and performs a single transition into
  * 32-bit protected mode -> stage02_entry.
  */
