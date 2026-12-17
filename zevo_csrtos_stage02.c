@@ -1,13 +1,16 @@
-/* zevo_csrtos_stage02.c — Stage 02 32-bit protected mode to 64-bit long mode transition */
+/* zevo_csrtos_stage02.c — Stage 02 32-bit protected mode to 64-bit long mode transition
+ * Target: ZEVO-CSRTOS (SIGNATURE=0x6F76657A)
+ * Hardware anchor: AMD Ryzen 5 7520U / IdeaPad 1 15AMN7 (82X5, KSCN35WW)
+ */
 
 extern void stage03_entry(void);
 
 __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void) {
 	__asm__ __volatile__ (
 			".code32\n\t"
-			".global stage02_entry\n\t"
 			".type stage02_entry, @function\n\t"
 
+			/* 1. Establish flat 32-bit segments and protected-mode stack */
 			"    cli\n\t"
 			"    movw $0x10, %%ax\n\t"
 			"    movw %%ax, %%ds\n\t"
@@ -18,11 +21,14 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 			"    movl $0x00007C00, %%esp\n\t"
 			"    cld\n\t"
 
+			/* 2. Preserve non-zero boot drive DL in [0x0500] and stage marker '2' at [0x0501] */
 			"    testb %%dl, %%dl\n\t"
 			"    jz   .L_s02_keep_dl\n\t"
 			"    movb %%dl, 0x0500\n\t"
 			".L_s02_keep_dl:\n\t"
 			"    movb $'2', 0x0501\n\t"
+
+			/* 3. Early VGA ("S2") and bounded COM1 ("S2") telemetry */
 			"    movw $0x1F53, 0x000B8014\n\t"
 			"    movw $0x1F32, 0x000B8016\n\t"
 			"    movb $'S', %%al\n\t"
@@ -30,7 +36,7 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 			"    movb $'2', %%al\n\t"
 			"    call .L_s02_uart_putc32\n\t"
 
-			/* Verify CPUID extended range and AMD64 Long Mode bit (CPUID.80000001H:EDX[29]) */
+			/* 4. Verify CPUID extended range and AMD64 Long Mode bit (CPUID.80000001H:EDX[29]) */
 			"    movl $0x80000000, %%eax\n\t"
 			"    cpuid\n\t"
 			"    cmpl $0x80000001, %%eax\n\t"
@@ -40,7 +46,7 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 			"    testl $0x20000000, %%edx\n\t"
 			"    jz   .L_s02_err_nolm\n\t"
 
-			/* Zero 6 pages (24 KiB) at 0x00070000 for PML4, PDPT, and 4x 2MiB PDs */
+			/* 5. Zero 6 pages (24 KiB) at 0x00070000: PML4, PDPT, and 4x 2 MiB PDs */
 			"    movl $0x00070000, %%edi\n\t"
 			"    movl $(6 * 4096 / 4), %%ecx\n\t"
 			"    xorl %%eax, %%eax\n\t"
@@ -53,7 +59,7 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 			"    movl $0x00074003, 0x00071010\n\t"
 			"    movl $0x00075003, 0x00071018\n\t"
 
-			/* Identity-map 4 GiB using 2048 x 2 MiB pages */
+			/* Identity-map 0x00000000..0xFFFFFFFF (4 GiB) via 2048 x 2 MiB pages (0x83) */
 			"    movl $0x00072000, %%edi\n\t"
 			"    movl $0x00000083, %%eax\n\t"
 			"    xorl %%edx, %%edx\n\t"
@@ -67,7 +73,7 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 			"    decl %%ecx\n\t"
 			"    jnz  .L_s02_fill_pd\n\t"
 
-			/* Load CR3, enable CR4.PAE (bit 5), IA32_EFER.LME (bit 8), and CR0.PG (bit 31) */
+			/* 6. Load CR3, enable CR4.PAE (bit 5), IA32_EFER.LME (bit 8), and CR0.PG (bit 31) */
 			"    movl $0x00070000, %%eax\n\t"
 			"    movl %%eax, %%cr3\n\t"
 
@@ -84,25 +90,36 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 			"    orl  $0x80000000, %%eax\n\t"
 			"    movl %%eax, %%cr0\n\t"
 
+			/* 7. Load 64-bit GDT and far-jump into 64-bit long mode */
 			"    lgdtl .L_s02_gdt64_ptr\n\t"
 			"    ljmpl $0x08, $.L_s02_lm64_entry\n\t"
 
+			/* Bounded 32-bit COM1 TX helper: AL = byte to transmit */
 			".L_s02_uart_putc32:\n\t"
 			"    pushl %%eax\n\t"
+			"    pushl %%ecx\n\t"
 			"    pushl %%edx\n\t"
 			"    movb %%al, %%ah\n\t"
+			"    movl $65536, %%ecx\n\t"
 			"    movw $0x03FD, %%dx\n\t"
 			".L_s02_uart_wait32:\n\t"
 			"    inb  %%dx, %%al\n\t"
 			"    testb $0x20, %%al\n\t"
-			"    jz   .L_s02_uart_wait32\n\t"
+			"    jnz  .L_s02_uart_tx32\n\t"
+			"    decl %%ecx\n\t"
+			"    jnz  .L_s02_uart_wait32\n\t"
+			"    jmp  .L_s02_uart_done32\n\t"
+			".L_s02_uart_tx32:\n\t"
 			"    movw $0x03F8, %%dx\n\t"
 			"    movb %%ah, %%al\n\t"
 			"    outb %%al, %%dx\n\t"
+			".L_s02_uart_done32:\n\t"
 			"    popl %%edx\n\t"
+			"    popl %%ecx\n\t"
 			"    popl %%eax\n\t"
 			"    ret\n\t"
 
+			/* Error handler when long mode is unavailable */
 			".L_s02_err_nolm:\n\t"
 			"    movb $'3', 0x0501\n\t"
 			"    movw $0x4F45, 0x000B8014\n\t"
@@ -118,9 +135,9 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 
 			".p2align 4\n\t"
 			".L_s02_gdt64_start:\n\t"
-			"    .quad 0x0000000000000000\n\t"
-			"    .quad 0x00AF9A000000FFFF\n\t"
-			"    .quad 0x00CF92000000FFFF\n\t"
+			"    .quad 0x0000000000000000\n\t" /* 0x00: Null descriptor */
+			"    .quad 0x00AF9A000000FFFF\n\t" /* 0x08: 64-bit code segment (L=1, D=0) */
+			"    .quad 0x00CF92000000FFFF\n\t" /* 0x10: Data segment */
 			".L_s02_gdt64_end:\n\t"
 
 			".p2align 2\n\t"
@@ -143,24 +160,36 @@ __attribute__((section(".stage02_entry"), naked, used)) void stage02_entry(void)
 			"    movw $0x2F4C, 0x000B8018\n\t"
 			"    movw $0x2F36, 0x000B801A\n\t"
 
+			"    movl $65536, %%ecx\n\t"
 			"    movw $0x03FD, %%dx\n\t"
 			".L_s02_u64_w1:\n\t"
 			"    inb  %%dx, %%al\n\t"
 			"    testb $0x20, %%al\n\t"
-			"    jz   .L_s02_u64_w1\n\t"
+			"    jnz  .L_s02_u64_tx1\n\t"
+			"    decl %%ecx\n\t"
+			"    jnz  .L_s02_u64_w1\n\t"
+			"    jmp  .L_s02_u64_s2\n\t"
+			".L_s02_u64_tx1:\n\t"
 			"    movw $0x03F8, %%dx\n\t"
 			"    movb $'L', %%al\n\t"
 			"    outb %%al, %%dx\n\t"
 
+			".L_s02_u64_s2:\n\t"
+			"    movl $65536, %%ecx\n\t"
 			"    movw $0x03FD, %%dx\n\t"
 			".L_s02_u64_w2:\n\t"
 			"    inb  %%dx, %%al\n\t"
 			"    testb $0x20, %%al\n\t"
-			"    jz   .L_s02_u64_w2\n\t"
+			"    jnz  .L_s02_u64_tx2\n\t"
+			"    decl %%ecx\n\t"
+			"    jnz  .L_s02_u64_w2\n\t"
+			"    jmp  .L_s02_u64_done\n\t"
+			".L_s02_u64_tx2:\n\t"
 			"    movw $0x03F8, %%dx\n\t"
 			"    movb $'6', %%al\n\t"
 			"    outb %%al, %%dx\n\t"
 
+			".L_s02_u64_done:\n\t"
 			"    movabsq %[s03_entry], %%rax\n\t"
 			"    xorq %%rdi, %%rdi\n\t"
 			"    movb 0x0500, %%dil\n\t"
