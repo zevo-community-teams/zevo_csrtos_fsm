@@ -1,11 +1,15 @@
-/* Linker script for ZEVO Stages 00..04 (El Torito No-Emulation / ISO 9660 / x86-64) */
+/* Linker script for ZEVO Stages 00..04 (El Torito No-Emulation / ISO 9660 / x86-64)
+- Target: ZEVO-CSRTOS (SIGNATURE=0x6F76657A)
+- Hardware anchor: AMD Ryzen 5 7520U / IdeaPad 1 15AMN7 (82X5, KSCN35WW)
+- Low-memory placement (< 4 GiB) avoids PCIe BARs (0xc0000000+ and 0x7ce0000000+).
+ */
 OUTPUT_FORMAT("elf64-x86-64")
 OUTPUT_ARCH(i386:x86-64)
 ENTRY(_start)
 
 /* Non-overlapping stage budgets in bytes */
 STAGE00_SIZE = 512;       /* 0x00007C00 .. 0x00007E00 (512 B, relocated to 0x0600)  */
-STAGE01_SIZE = 10240;     /* 0x00008000 .. 0x0000A800 (10 KiB)                      */
+STAGE01_SIZE = 10240;     /* 0x00008000 .. 0x0000A800 (10 KiB, loaded at 0x8000)  */
 STAGE02_SIZE = 24576;     /* 0x00010000 .. 0x00016000 (24 KiB)                      */
 STAGE03_SIZE = 32768;     /* 0x00020000 .. 0x00028000 (32 KiB)                      */
 STAGE04_SIZE = 131072;    /* 0x00100000 .. 0x00120000 (128 KiB = 4 x 32 KiB)        */
@@ -45,13 +49,14 @@ SECTIONS
 		__stage01_start = .;
 		KEEP(*zevo_csrtos_stage01.o(.stage01_entry))
 		*zevo_csrtos_stage01.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
+		__stage01_init_end = .;
+		__stage01_used_bytes = __stage01_init_end - __stage01_start;
 		. = ALIGN(8);
 		__stage01_bss_start = .;
 		*zevo_csrtos_stage01.o(.bss .bss.* COMMON)
 		. = ALIGN(8);
 		__stage01_bss_end = .;
 		__stage01_code_end = .;
-		__stage01_used_bytes = __stage01_code_end - __stage01_start;
 
 		ASSERT(__stage01_code_end <= (__stage01_start + STAGE01_SIZE),
 		       "Stage 01 (.boot_stage01) exceeded 10240-byte budget");
@@ -66,13 +71,14 @@ SECTIONS
 		__stage02_start = .;
 		KEEP(*zevo_csrtos_stage02.o(.stage02_entry))
 		*zevo_csrtos_stage02.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
+		__stage02_init_end = .;
+		__stage02_used_bytes = __stage02_init_end - __stage02_start;
 		. = ALIGN(16);
 		__stage02_bss_start = .;
 		*zevo_csrtos_stage02.o(.bss .bss.* COMMON)
 		. = ALIGN(16);
 		__stage02_bss_end = .;
 		__stage02_code_end = .;
-		__stage02_used_bytes = __stage02_code_end - __stage02_start;
 
 		ASSERT(__stage02_code_end <= (__stage02_start + STAGE02_SIZE),
 		       "Stage 02 (.boot_stage02) exceeded 24576-byte budget");
@@ -87,13 +93,14 @@ SECTIONS
 		__stage03_start = .;
 		KEEP(*zevo_csrtos_stage03.o(.stage03_entry))
 		*zevo_csrtos_stage03.o(.text .text.* .rodata .rodata.* .data .data.* .data.rel.ro .data.rel.ro.*)
+		__stage03_init_end = .;
+		__stage03_used_bytes = __stage03_init_end - __stage03_start;
 		. = ALIGN(16);
 		__stage03_bss_start = .;
 		*zevo_csrtos_stage03.o(.bss .bss.* COMMON)
 		. = ALIGN(16);
 		__stage03_bss_end = .;
 		__stage03_code_end = .;
-		__stage03_used_bytes = __stage03_code_end - __stage03_start;
 
 		ASSERT(__stage03_code_end <= (__stage03_start + STAGE03_SIZE),
 		       "Stage 03 (.boot_stage03) exceeded 32768-byte budget");
@@ -110,13 +117,14 @@ SECTIONS
 		*(.text .text.*)
 		*(.rodata .rodata.*)
 		*(.data .data.*)
+		__stage04_init_end = .;
+		__stage04_used_bytes = __stage04_init_end - __stage04_start;
 		. = ALIGN(16);
 		__stage04_bss_start = .;
 		*(.bss .bss.* COMMON)
 		. = ALIGN(16);
 		__stage04_bss_end = .;
 		__stage04_code_end = .;
-		__stage04_used_bytes = __stage04_code_end - __stage04_start;
 
 		ASSERT(__stage04_code_end <= (__stage04_start + STAGE04_SIZE),
 		       "Stage 04 exceeds 131072-byte budget");
