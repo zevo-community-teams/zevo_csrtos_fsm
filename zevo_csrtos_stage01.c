@@ -1,6 +1,8 @@
-/* zevo_csrtos_stage01.c - Loads Stages 02/03/04 (2048B El Torito CD,
- * 512B EDD LBA, or 512B CHS) and performs a single transition into
- * 32-bit protected mode -> stage02_entry.
+/* zevo_csrtos_stage01.c — Loads Stages 02/03/04 (2048B El Torito CD,
+ * 512B Hybrid ISO HDD/USB, 512B EDD LBA, or 512B CHS) and performs a
+ * single transition into 32-bit protected mode -> stage02_entry.
+ * Target: ZEVO-CSRTOS (SIGNATURE=0x6F76657A)
+ * Hardware anchor: AMD Ryzen 5 7520U / IdeaPad 1 15AMN7 (82X5, KSCN35WW)
  */
 
 extern void stage02_entry(void);
@@ -8,9 +10,9 @@ extern void stage02_entry(void);
 __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void) {
 	__asm__ __volatile__ (
 			".code16\n\t"
-			".global stage01_entry\n\t"
 			".type stage01_entry, @function\n\t"
 
+			/* 1. Initialize 16-bit segments, stack, and direction flag */
 			"    cli\n\t"
 			"    xorw %%ax, %%ax\n\t"
 			"    movw %%ax, %%ds\n\t"
@@ -21,14 +23,14 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    movw $0x7C00, %%sp\n\t"
 			"    cld\n\t"
 
-			/* Preserve boot drive DL if non-zero */
+			/* 2. Preserve non-zero boot drive DL in [0x0500] and stage marker '1' at [0x0501] */
 			"    testb %%dl, %%dl\n\t"
 			"    jz   .L_s01_keep_dl\n\t"
 			"    movb %%dl, 0x0500\n\t"
 			".L_s01_keep_dl:\n\t"
-
-			/* Diagnostic marker '1' and "S1" on VGA + COM1 */
 			"    movb $'1', 0x0501\n\t"
+
+			/* 3. Diagnostic marker "S1" on VGA (0xB8000 + 12) and bounded COM1 (0x3F8) */
 			"    movw $0x1F53, %%ax\n\t"
 			"    movw $0x1F31, %%bx\n\t"
 			"    movw $12, %%di\n\t"
@@ -38,7 +40,7 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    movb $'1', %%al\n\t"
 			"    callw .L_s01_uart_putc16\n\t"
 
-			/* Enable Fast A20 via port 0x92 without asserting bit 0 (CPU reset) */
+			/* 4. Enable Fast A20 via port 0x92 without asserting bit 0 (reset) */
 			"    inb  $0x92, %%al\n\t"
 			"    testb $0x02, %%al\n\t"
 			"    jnz  .L_s01_a20_ready\n\t"
@@ -47,17 +49,14 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    outb %%al, $0x92\n\t"
 			".L_s01_a20_ready:\n\t"
 
-			/* Load GDT early while still in 16-bit real mode */
+			/* 5. Load GDT early while in 16-bit real mode and zero Stage 04 chunk counter */
 			"    lgdtl .L_s01_gdt_ptr\n\t"
-
-			/* Initialize Stage 04 copy counter [0x0542] = 0 */
 			"    movl $0, 0x0542\n\t"
 
-			/* El Torito no-emulation flag set by Stage 00 at 0x0506 */
+			/* 6. Check El Torito no-emulation flag [0x0506] or probe 512B EDD */
 			"    cmpb $1, 0x0506\n\t"
 			"    je   .L_s01_check_edd_cd\n\t"
 
-			/* Probe INT 13h EDD extensions (AH=41h, BX=0x55AA) for 512B disk */
 			"    movb $0x41, %%ah\n\t"
 			"    movw $0x55AA, %%bx\n\t"
 			"    movb 0x0500, %%dl\n\t"
@@ -82,10 +81,10 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    jmp  .L_s01_edd_cd2048\n\t"
 
 			/* ----------------------------------------------------------------- */
-			/* Path 1: 512B EDD LBA Path (for raw binary /dev/sda or disk image)  */
-			/* Stage 02 @ 0x8400 = LBA 66 (48 sectors = 24576 B) -> 0x10000    */
-			/* Stage 03 @ 0x18400 = LBA 194 (64 sectors = 32768 B) -> 0x20000  */
-			/* Stage 04 @ 0xF8400 = LBA 1986 + 64*k (4 x 64 sectors = 131072 B) */
+			/* Path 1: 512B EDD LBA Path (raw image / block device)              */
+			/* Stage 02 -> LBA 66 (48 sec = 24576 B) @ 0x10000                   */
+			/* Stage 03 -> LBA 194 (64 sec = 32768 B) @ 0x20000                  */
+			/* Stage 04 -> LBA 1986 + 64*k (4 x 64 sec = 131072 B) -> 0x00100000 */
 			/* ----------------------------------------------------------------- */
 			".L_s01_edd512_path:\n\t"
 			"    movl $66, %%eax\n\t"
@@ -118,8 +117,7 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    jmp  .L_s01_enter_pm32\n\t"
 
 			/* ----------------------------------------------------------------- */
-			/* Path 2: 2048B El Torito No-Emulation CD LBA Path (base at 0x0508) */
-			/* Inside /boot/kernel.bin, stages sit at +0x400 inside 2048B blocks */
+			/* Path 2: El Torito ISO Path (2048B CD or 512B Hybrid USB via x4)   */
 			/* ----------------------------------------------------------------- */
 			".L_s01_edd_cd2048:\n\t"
 			"    movl $16, %%eax\n\t"
@@ -231,7 +229,7 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    jb   .L_s01_chs_s04_loop\n\t"
 
 			/* ----------------------------------------------------------------- */
-			/* Single PM32 Transition: Copy all 4 staged Stage 04 chunks and jump */
+			/* Single PM32 Transition into 32-bit protected mode                 */
 			/* ----------------------------------------------------------------- */
 			".L_s01_enter_pm32:\n\t"
 			"    cli\n\t"
@@ -241,9 +239,7 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    movl %%eax, %%cr0\n\t"
 			"    ljmpl $0x08, $.L_s01_pm32_entry\n\t"
 
-			/* Real-mode helper: copy 32768B from 0x3000:[0x0540] into staging
-			 * slots at 0x4000:0000 .. 0x5800:0000 (0x40000..0x5FFFF).
-			 */
+			/* Copy 32768 B from 0x3000:[0x0540] into 0x40000..0x5FFFF */
 			".L_s01_stage_s04_chunk:\n\t"
 			"    pushw %%ax\n\t"
 			"    pushw %%bx\n\t"
@@ -282,7 +278,16 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    retw\n\t"
 
 			/* EAX = start LBA, CX = block/sector count, DI = segment, BX = offset */
+			/* Scales EAX and CX by 4 when ISO flag [0x0506]==1 and drive DL < 0xE0 */
 			".L_s01_read_edd:\n\t"
+			"    movb 0x0500, %%dl\n\t"
+			"    cmpb $1, 0x0506\n\t"
+			"    jne  .L_s01_edd_dap_ready\n\t"
+			"    cmpb $0xE0, %%dl\n\t"
+			"    jae  .L_s01_edd_dap_ready\n\t"
+			"    shll $2, %%eax\n\t"
+			"    shlw $2, %%cx\n\t"
+			".L_s01_edd_dap_ready:\n\t"
 			"    movb $0x10, 0x0520\n\t"
 			"    movb $0x00, 0x0521\n\t"
 			"    movw %%cx, 0x0522\n\t"
@@ -292,7 +297,6 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    movl $0,    0x052C\n\t"
 			"    movw $0x0520, %%si\n\t"
 			"    movb $0x42, %%ah\n\t"
-			"    movb 0x0500, %%dl\n\t"
 			"    int  $0x13\n\t"
 			"    retw\n\t"
 
@@ -366,19 +370,27 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    popw %%es\n\t"
 			"    retw\n\t"
 
+			/* Bounded 16-bit COM1 TX helper: AL = byte to transmit */
 			".L_s01_uart_putc16:\n\t"
 			"    pushw %%ax\n\t"
+			"    pushw %%cx\n\t"
 			"    pushw %%dx\n\t"
 			"    movb %%al, %%ah\n\t"
+			"    movw $0xFFFF, %%cx\n\t"
 			"    movw $0x03FD, %%dx\n\t"
 			".L_s01_uart_wait16:\n\t"
 			"    inb  %%dx, %%al\n\t"
 			"    testb $0x20, %%al\n\t"
-			"    jz   .L_s01_uart_wait16\n\t"
+			"    jnz  .L_s01_uart_tx16\n\t"
+			"    loop .L_s01_uart_wait16\n\t"
+			"    jmp  .L_s01_uart_done16\n\t"
+			".L_s01_uart_tx16:\n\t"
 			"    movw $0x03F8, %%dx\n\t"
 			"    movb %%ah, %%al\n\t"
 			"    outb %%al, %%dx\n\t"
+			".L_s01_uart_done16:\n\t"
 			"    popw %%dx\n\t"
+			"    popw %%cx\n\t"
 			"    popw %%ax\n\t"
 			"    retw\n\t"
 
@@ -415,19 +427,28 @@ __attribute__((section(".stage01_entry"), naked, used)) void stage01_entry(void)
 			"    movb 0x0500, %%dl\n\t"
 			"    jmp  *%%eax\n\t"
 
+			/* Bounded 32-bit COM1 TX helper: AL = byte to transmit */
 			".L_s01_uart_putc32:\n\t"
 			"    pushl %%eax\n\t"
+			"    pushl %%ecx\n\t"
 			"    pushl %%edx\n\t"
 			"    movb %%al, %%ah\n\t"
+			"    movl $65536, %%ecx\n\t"
 			"    movw $0x03FD, %%dx\n\t"
 			".L_s01_uart_wait32:\n\t"
 			"    inb  %%dx, %%al\n\t"
 			"    testb $0x20, %%al\n\t"
-			"    jz   .L_s01_uart_wait32\n\t"
+			"    jnz  .L_s01_uart_tx32\n\t"
+			"    decl %%ecx\n\t"
+			"    jnz  .L_s01_uart_wait32\n\t"
+			"    jmp  .L_s01_uart_done32\n\t"
+			".L_s01_uart_tx32:\n\t"
 			"    movw $0x03F8, %%dx\n\t"
 			"    movb %%ah, %%al\n\t"
 			"    outb %%al, %%dx\n\t"
+			".L_s01_uart_done32:\n\t"
 			"    popl %%edx\n\t"
+			"    popl %%ecx\n\t"
 			"    popl %%eax\n\t"
 			"    ret\n\t"
 
