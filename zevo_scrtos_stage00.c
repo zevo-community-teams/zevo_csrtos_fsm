@@ -1,4 +1,6 @@
-/* zevo_scrtos_stage00.c — Compact 16-bit real-mode Stage 00 MBR & El Torito stub (<510 B) */
+/* zevo_csrtos_stage00.c — Compact 16-bit real-mode Stage 00 MBR & El Torito stub (<432 B)
+ * Target: ZEVO-CSRTOS (SIGNATURE=0x6F76657A)
+ */
 
 extern void stage01_entry(void);
 
@@ -16,14 +18,10 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			"    movw   $0x7A00, %%sp\n\t"
 			"    cld\n\t"
 
-			/* Save drive DL, stage '0', 'ZEVO', and zero 0x0506..0x050B */
+			/* Save boot drive DL, stage '0', 'ZEVO' marker */
 			"    movb   %%dl, 0x0500\n\t"
 			"    movb   $'0', 0x0501\n\t"
 			"    movl   $0x5A45564F, 0x0502\n\t"
-			"    movw   $0, 0x0506\n\t"
-			"    movl   $0, 0x0508\n\t"
-			"    movw   $0, 0x05FE\n\t"
-			"    movw   $16, 0x05F2\n\t"
 
 			/* Init COM1 (0x3F8): 115200 baud (divisor 1), 8N1, FIFO + DTR/RTS */
 			"    movw   $0x03FB, %%dx\n\t"
@@ -32,29 +30,24 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			"    movw   $0x03F8, %%dx\n\t"
 			"    movb   $0x01, %%al\n\t"
 			"    outb   %%al, %%dx\n\t"
-			"    movw   $0x03F9, %%dx\n\t"
+			"    incw   %%dx\n\t"
 			"    xorb   %%al, %%al\n\t"
 			"    outb   %%al, %%dx\n\t"
-			"    movw   $0x03FB, %%dx\n\t"
+			"    addw   $2, %%dx\n\t"
 			"    movb   $0x03, %%al\n\t"
 			"    outb   %%al, %%dx\n\t"
-			"    movw   $0x03FA, %%dx\n\t"
+			"    decw   %%dx\n\t"
 			"    movb   $0xC7, %%al\n\t"
 			"    outb   %%al, %%dx\n\t"
-			"    movw   $0x03FC, %%dx\n\t"
+			"    addw   $2, %%dx\n\t"
 			"    movb   $0x0B, %%al\n\t"
 			"    outb   %%al, %%dx\n\t"
 
-			/* Log "S0" at VGA offset 0 and COM1 */
+			/* Log "S0" */
 			"    movw   $('0' << 8) | 'S', %%ax\n\t"
 			"    movb   $0x1F, %%bh\n\t"
 			"    xorw   %%di, %%di\n\t"
 			"    callw  .L_s00_log2\n\t"
-
-			/* Verify 'ZEVO' marker at 0x0502 */
-			"    cmpl   $0x5A45564F, 0x0502\n\t"
-			"    movw   $(('0' << 8) | 'M'), %%cx\n\t"
-			"    jne    .L_s00_fail\n\t"
 
 			/* Probe INT 13h EDD extensions (AH=41h, BX=0x55AA) */
 			"    movb   0x0500, %%dl\n\t"
@@ -65,35 +58,25 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			"    cmpw   $0xAA55, %%bx\n\t"
 			"    je     .L_s00_eltorito_boot\n\t"
 
-			/* --- Path A: CHS load 10 sectors (0/0/2) -> 0x0000:0x7E00 --- */
+			/* --- Path A: Raw disk CHS load (22 sectors -> 0x7E00) --- */
 			".L_s00_load_disk:\n\t"
+			"    movb   $0, 0x0506\n\t"
 			"    movw   $3, %%si\n\t"
 			".L_s00_retry:\n\t"
-			"    movw   $0x020A, %%ax\n\t"
+			"    movw   $0x0216, %%ax\n\t"
 			"    movw   $0x0002, %%cx\n\t"
+			"    xorw   %%dx, %%dx\n\t"
 			"    movb   0x0500, %%dl\n\t"
-			"    xorb   %%dh, %%dh\n\t"
 			"    movw   $0x7E00, %%bx\n\t"
 			"    int    $0x13\n\t"
-			"    jnc    .L_s00_disk_ok\n\t"
+			"    jnc    .L_s00_enter_s01\n\t"
 			"    decw   %%si\n\t"
 			"    jz     .L_s00_err_disk\n\t"
 			"    xorb   %%ah, %%ah\n\t"
 			"    int    $0x13\n\t"
 			"    jmp    .L_s00_retry\n\t"
 
-			".L_s00_disk_ok:\n\t"
-			"    movb   $'1', 0x0501\n\t"
-			"    movw   $('1' << 8) | 'D', %%ax\n\t"
-			"    movb   $0x2F, %%bh\n\t"
-			"    movw   $8, %%di\n\t"
-			"    callw  .L_s00_log2\n\t"
-			"    movb   0x0500, %%dl\n\t"
-			"    pushw  $0\n\t"
-			"    pushw  %[s01_entry]\n\t"
-			"    lretw\n\t"
-
-			/* --- Path B: Relocate to 0x0600, parse El Torito, save 0x0506/0x0508 --- */
+			/* --- Path B: Relocate to 0x0600, scan El Torito, load 6x2048B -> 0x7C00 --- */
 			".L_s00_eltorito_boot:\n\t"
 			"    movw   $0x7C00, %%si\n\t"
 			"    movw   $0x0600, %%di\n\t"
@@ -111,10 +94,8 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			"    movw   %%bx, %%di\n\t"
 			"    movw   $1, %%ax\n\t"
 			"    callw  .L_s00_read_lba2048\n\t"
-			"    jc     .L_s00_load_disk\n\t"
+			"    jc     .L_s00_err_disk\n\t"
 			"    cmpl   $0x30304443, 1(%%bx)\n\t"
-			"    jne    .L_s00_load_disk\n\t"
-			"    cmpb   $0x31, 5(%%bx)\n\t"
 			"    jne    .L_s00_load_disk\n\t"
 			"    cmpb   $0x00, (%%bx)\n\t"
 			"    je     .L_s00_found_brvd\n\t"
@@ -129,15 +110,11 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			"    movl   0x47(%%bx), %%ecx\n\t"
 			"    testl  %%ecx, %%ecx\n\t"
 			"    jz     .L_s00_err_cat\n\t"
-			"    movl   %%ecx, 0x05F4\n\t"
-			"    decw   0x05F2\n\t"
 			"    movw   %%bx, %%di\n\t"
 			"    movw   $1, %%ax\n\t"
 			"    callw  .L_s00_read_lba2048\n\t"
 			"    jc     .L_s00_err_disk\n\t"
 
-			"    cmpb   $0x01, (%%bx)\n\t"
-			"    jne    .L_s00_err_cat\n\t"
 			"    cmpw   $0xAA55, 0x1E(%%bx)\n\t"
 			"    jne    .L_s00_err_cat\n\t"
 			"    cmpb   $0x88, 0x20(%%bx)\n\t"
@@ -146,28 +123,20 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			"    movl   0x28(%%bx), %%ecx\n\t"
 			"    testl  %%ecx, %%ecx\n\t"
 			"    jz     .L_s00_err_cat\n\t"
-			"    movl   %%ecx, 0x05F8\n\t"
 			"    movl   %%ecx, 0x0508\n\t"
 			"    movb   $1, 0x0506\n\t"
 
-			"    movzwl 0x26(%%bx), %%edx\n\t"
-			"    testw  %%dx, %%dx\n\t"
-			"    jnz    .L_s2b_nz\n\t"
-			"    incw   %%dx\n\t"
-			".L_s2b_nz:\n\t"
-			"    addw   $3, %%dx\n\t"
-			"    shrw   $2, %%dx\n\t"
-			"    movw   %%dx, 0x05FC\n\t"
-
-			"    movw   %%dx, %%ax\n\t"
-			"    cmpw   $4, %%ax\n\t"
-			"    jbe    .L_s00_read_s01\n\t"
-			"    movw   $4, %%ax\n\t"
-			".L_s00_read_s01:\n\t"
+			"    movw   $6, %%ax\n\t"
 			"    movw   $0x7C00, %%di\n\t"
 			"    callw  .L_s00_read_lba2048\n\t"
 			"    jc     .L_s00_err_disk\n\t"
 
+			".L_s00_enter_s01:\n\t"
+			"    movb   $'1', 0x0501\n\t"
+			"    movw   $('1' << 8) | 'D', %%ax\n\t"
+			"    movb   $0x2F, %%bh\n\t"
+			"    movw   $8, %%di\n\t"
+			"    callw  .L_s00_log2\n\t"
 			"    movb   0x0500, %%dl\n\t"
 			"    pushw  $0\n\t"
 			"    pushw  %[s01_entry]\n\t"
@@ -194,28 +163,21 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			/* AL = ch1, AH = ch2, BH = VGA attr, DI = VGA byte offset */
 			".L_s00_log2:\n\t"
 			"    pushw  %%es\n\t"
-			"    pushw  %%ax\n\t"
 			"    movw   $0xB800, %%dx\n\t"
 			"    movw   %%dx, %%es\n\t"
-			"    movb   %%bh, %%ah\n\t"
-			"    xchgb  %%al, %%ah\n\t"
-			"    movw   %%ax, %%es:(%%di)\n\t"
-			"    popw   %%ax\n\t"
-			"    pushw  %%ax\n\t"
+			"    movb   %%al, %%es:(%%di)\n\t"
+			"    movb   %%bh, %%es:1(%%di)\n\t"
 			"    callw  .L_s00_uart_ch\n\t"
 			"    movb   %%ah, %%al\n\t"
-			"    movb   %%bh, %%ah\n\t"
-			"    xchgb  %%al, %%ah\n\t"
-			"    movw   %%ax, %%es:2(%%di)\n\t"
-			"    popw   %%ax\n\t"
-			"    movb   %%ah, %%al\n\t"
+			"    movb   %%al, %%es:2(%%di)\n\t"
+			"    movb   %%bh, %%es:3(%%di)\n\t"
 			"    callw  .L_s00_uart_ch\n\t"
 			"    popw   %%es\n\t"
 			"    retw\n\t"
 
+			/* Compact COM1 TX helper: AL = byte to transmit */
 			".L_s00_uart_ch:\n\t"
 			"    pushw  %%ax\n\t"
-			"    pushw  %%dx\n\t"
 			"    movb   %%al, %%ah\n\t"
 			"    movw   $0x03FD, %%dx\n\t"
 			".L_s00_uwait:\n\t"
@@ -225,15 +187,20 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			"    movw   $0x03F8, %%dx\n\t"
 			"    movb   %%ah, %%al\n\t"
 			"    outb   %%al, %%dx\n\t"
-			"    popw   %%dx\n\t"
 			"    popw   %%ax\n\t"
 			"    retw\n\t"
 
-			/* ECX = 2048B LBA, AX = block count, DI = dest offset (ES=0) */
+			/* ECX = 2048B LBA, AX = 2048B block count, DI = dest offset (ES=0) */
 			".L_s00_read_lba2048:\n\t"
 			"    pushw  %%bx\n\t"
 			"    pushw  %%cx\n\t"
 			"    pushw  %%si\n\t"
+			"    movb   0x0500, %%dl\n\t"
+			"    cmpb   $0xE0, %%dl\n\t"
+			"    jae    .L_s00_lba_ready\n\t"
+			"    shll   $2, %%ecx\n\t"
+			"    shlw   $2, %%ax\n\t"
+			".L_s00_lba_ready:\n\t"
 			"    pushl  $0\n\t"
 			"    pushl  %%ecx\n\t"
 			"    pushw  $0\n\t"
@@ -241,7 +208,6 @@ __attribute__((section(".stage00_entry"), naked, used)) void stage00_entry(void)
 			"    pushw  %%ax\n\t"
 			"    pushw  $0x0010\n\t"
 			"    movw   %%sp, %%si\n\t"
-			"    movb   0x0500, %%dl\n\t"
 			"    movb   $0x42, %%ah\n\t"
 			"    int    $0x13\n\t"
 			"    addw   $16, %%sp\n\t"
